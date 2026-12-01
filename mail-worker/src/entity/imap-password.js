@@ -1,7 +1,7 @@
 import { sqliteTable, text, integer} from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
-// [S37] 第三方客户端（IMAP）应用密码表：懒建表（见 imap-password-service.ensureTable），init.js 零改动
+// [S37] 第三方客户端（IMAP）应用密码表：建表由 init.js 的 v3_6ImapPwdDB 负责（可重复执行）
 export const imapPassword = sqliteTable('imap_password', {
 	imapPasswordId: integer('imap_password_id').primaryKey({ autoIncrement: true }),
 	userId: integer('user_id').notNull(),

@@ -1,4 +1,5 @@
 import settingService from '../service/setting-service';
+import userService from '../service/user-service';
 import emailUtils from '../utils/email-utils';
 import {emailConst} from "../const/entity-const";
 
@@ -47,6 +48,11 @@ const dbInit = {
 		await this.v3_6HbDB(c);
 		// [S57] 无人收件推送开关（与全站推送独立）
 		await this.v3_6NooneNotifyDB(c);
+		// [S37] 第三方客户端应用密码表：建表收回 init.js，不再依赖服务内懒建表
+		await this.v3_6ImapPwdDB(c);
+		// 官方 v3.6.0 原有：首次初始化时按 ADMIN / PASSWORD 创建管理员账号。
+		// 必须在 role 表有默认身份之后执行（v1_1DB 已插入「普通用户」）。
+		await userService.initAdmin(c);
 		await settingService.refresh(c);
 		return c.text('success');
 	},
@@ -118,6 +124,35 @@ const dbInit = {
 			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN tg_noone_notify INTEGER NOT NULL DEFAULT 1`).run();
 		} catch (e) {
 			console.warn(`跳过字段：${e.message}`);
+		}
+	},
+
+	// [S37] 第三方客户端（IMAP）应用密码表。
+	// 原先靠 imap-password-service 里的 module 级 flag 懒建表：D1 跨 isolate 共享，而内存标记不共享，
+	// 新 isolate 首个请求仍会去建表、并发首请求还可能重复建表；且 list() 漏了调用 → 个人设置直接 500。
+	// 这里把 DDL 收回 init.js（与 service 内原语句逐列一致），建表与索引分别独立 try/catch，可重复执行。
+	async v3_6ImapPwdDB(c) {
+		try {
+			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS imap_password (
+				imap_password_id INTEGER PRIMARY KEY AUTOINCREMENT,
+				user_id INTEGER NOT NULL,
+				account_id INTEGER NOT NULL,
+				name TEXT NOT NULL DEFAULT '',
+				hash TEXT NOT NULL,
+				status INTEGER NOT NULL DEFAULT 0,
+				last_used TEXT,
+				reset_time TEXT,
+				deleted_at TEXT,
+				create_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`).run();
+		} catch (e) {
+			console.warn(`跳过应用密码表：${e.message}`);
+		}
+		try {
+			await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_imap_pw_account ON imap_password(account_id)`).run();
+			await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_imap_pw_user ON imap_password(user_id)`).run();
+		} catch (e) {
+			console.warn(`跳过应用密码索引：${e.message}`);
 		}
 	},
 

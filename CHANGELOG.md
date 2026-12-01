@@ -3,6 +3,20 @@
 版本号随上游官方版本的合并而递增；自研功能与文档的点状更新以补丁号递增。
 每个版本的变更同时发布在 [Releases](https://github.com/kxx4988/cloud-mail-hongchen/releases)。
 
+## v3.6.2 — 修复全新部署初始化失败
+
+**修复**
+
+- **初始化不创建管理员（严重）**：`init.js` 丢失了官方原有的 `userService.initAdmin(c)` 调用与 `userService` 导入，`/api/init` 虽然返回 `success`，但 `user` 表为空，用 `ADMIN` 邮箱 + `PASSWORD` 登录会报「用户不存在」。现已恢复该调用（放在所有建表迁移之后、`settingService.refresh` 之前）
+- **个人设置 500（严重）**：`imap_password` 表原先靠服务内懒建表，`list()` 漏调导致个人设置首屏 `D1_ERROR: no such table: imap_password`。现已把建表语句收进 `init.js`（`v3_6ImapPwdDB`，可重复执行）
+- **懒建表机制移除**：原来用 isolate 内存标记控制建表，而 D1 跨 isolate 共享、内存标记不共享，新 isolate 首个请求仍会建表，并发首请求还可能重复建表。现已彻底去掉懒建表，统一由 `/api/init` 负责
+
+**升级说明**
+
+- 已有实例：重新 `wrangler deploy` 后访问一次 `/api/init/<JWT_SECRET>` 即可（建表为 `IF NOT EXISTS`、建管理员会先按邮箱判重，重复执行无副作用）
+- 全新实例：部署后**必须**跑一次 `/api/init/<JWT_SECRET>`，否则 `user` 表为空无法登录
+- 界面「当前版本」同步为 v3.6.2
+
 ## v3.6.1 — 无人收件推送开关
 
 **新增**

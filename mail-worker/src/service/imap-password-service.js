@@ -8,7 +8,9 @@ import dayjs from 'dayjs';
 
 // [S37] 第三方客户端（IMAP）应用密码：生成 / 校验 / 停用 / 删除 / 归属校验。
 // 设计要点：
-// - 懒建表：首次请求 CREATE TABLE IF NOT EXISTS（module 级 flag，isolate 内只跑一次）→ init.js 零改动
+// - 建表：由 init.js 的 v3_6ImapPwdDB 负责（原先的 isolate 内存标记懒建表已移除：
+//   D1 跨 isolate 共享而内存标记不共享，新 isolate 首个请求仍会建表、并发还可能重复建表，
+//   且 list() 漏调 ensureTable 会让个人设置直接 500 —— 建表统一收口到 /api/init）
 // - 哈希：PBKDF2-SHA256（Workers 原生 crypto.subtle，零新增依赖），明文永不落库、接口只返回一次
 // - 一个应用密码绑定一个邮箱账号（account_id），IMAP 登录用户名必须等于该邮箱
 // - 每账号生效中密码上限 5 个；停用不释放名额，删除才释放
@@ -18,30 +20,6 @@ const PBKDF2_ITERATIONS = 100000;
 // 纯小写字母+数字，剔除 i l o 0 1（避免手抄混淆），Gmail/Fastmail 应用密码同款规格
 const PWD_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const PWD_LENGTH = 16;
-
-// 懒建表状态：isolate 级内存标记
-let tableReady = false;
-
-async function ensureTable(c) {
-	if (tableReady) return;
-	await c.env.db.prepare(`
-		CREATE TABLE IF NOT EXISTS imap_password (
-			imap_password_id INTEGER PRIMARY KEY AUTOINCREMENT,
-			user_id INTEGER NOT NULL,
-			account_id INTEGER NOT NULL,
-			name TEXT NOT NULL DEFAULT '',
-			hash TEXT NOT NULL,
-			status INTEGER NOT NULL DEFAULT 0,
-			last_used TEXT,
-			reset_time TEXT,
-			deleted_at TEXT,
-			create_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-		)
-	`).run();
-	await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_imap_pw_account ON imap_password(account_id)`).run();
-	await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_imap_pw_user ON imap_password(user_id)`).run();
-	tableReady = true;
-}
 
 function b64urlEncode(buf) {
 	return btoa(String.fromCharCode(...new Uint8Array(buf)))
@@ -111,10 +89,6 @@ function now() {
 
 const imapPasswordService = {
 
-	async ensureTable(c) {
-		return ensureTable(c);
-	},
-
 	// 用户自己的账号清单（个人设置卡片选邮箱用，天然只查本人）
 	async listMyAccounts(c, userId) {
 		return orm(c).select({
@@ -152,7 +126,6 @@ const imapPasswordService = {
 	},
 
 	async create(c, userId, params) {
-		await ensureTable(c);
 		const { accountId, name } = params;
 		const accId = Number(accountId);
 		if (!accId) throw new BizError(t('emptyAccountId'));
@@ -186,7 +159,6 @@ const imapPasswordService = {
 
 	// 重新生成：旧密码立即作废，保留记录与名称
 	async reset(c, userId, id) {
-		await ensureTable(c);
 		const row = await orm(c).select().from(imapPassword).where(
 			and(eq(imapPassword.imapPasswordId, Number(id)), eq(imapPassword.userId, userId))
 		).get();
@@ -203,7 +175,6 @@ const imapPasswordService = {
 
 	// 重命名：只改 name，不动密码与状态；归属校验同 setStatus
 	async rename(c, userId, id, name) {
-		await ensureTable(c);
 		const row = await orm(c).select().from(imapPassword).where(
 			and(eq(imapPassword.imapPasswordId, Number(id)), eq(imapPassword.userId, userId))
 		).get();
@@ -217,7 +188,6 @@ const imapPasswordService = {
 
 	// 停用 / 启用
 	async setStatus(c, userId, id, status) {
-		await ensureTable(c);
 		const target = Number(status) === 1 ? 1 : 0;
 		const row = await orm(c).select().from(imapPassword).where(
 			and(eq(imapPassword.imapPasswordId, Number(id)), eq(imapPassword.userId, userId))
@@ -229,7 +199,6 @@ const imapPasswordService = {
 
 	// 删除（软删）
 	async del(c, userId, id) {
-		await ensureTable(c);
 		const row = await orm(c).select().from(imapPassword).where(
 			and(eq(imapPassword.imapPasswordId, Number(id)), eq(imapPassword.userId, userId))
 		).get();
@@ -241,7 +210,6 @@ const imapPasswordService = {
 	// 网关登录校验：email 必须是本人账号；成功返回 { userId, accountId }
 	// 由 api 层在调用前做 IP 失败计数限流
 	async verify(c, email, plain) {
-		await ensureTable(c);
 		const mail = String(email || '').trim().toLowerCase();
 		if (!mail || !plain) return null;
 		const accRow = await orm(c).select().from(account).where(
