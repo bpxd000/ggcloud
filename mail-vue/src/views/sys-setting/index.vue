@@ -1182,7 +1182,7 @@ defineOptions({
   name: 'sys-setting'
 })
 
-const currentVersion = 'v3.6.3'
+const currentVersion = 'v3.6.5'
 const hasUpdate = ref(false)
 let getUpdateErrorCount = 1;
 const {t, locale} = useI18n();

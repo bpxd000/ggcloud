@@ -331,12 +331,21 @@ const dbInit = {
 
 
 	async v3_0DB(c) {
+		// [B27] 原本三条 ALTER 合在一个原子 batch：全新库上 email.code 列已随建表存在，第一条 ALTER 撞 duplicate column 会导致整批回滚，连累 setting 的 ai_code / ai_code_filter 缺列。拆为三条独立语句，各自兜底。
 		try {
-			await c.env.db.batch([
-				await c.env.db.prepare(`ALTER TABLE email ADD COLUMN code TEXT NOT NULL DEFAULT '';`),
-				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN ai_code INTEGER NOT NULL DEFAULT 1;`),
-				await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN ai_code_filter TEXT NOT NULL DEFAULT '';`)
-			]);
+			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN code TEXT NOT NULL DEFAULT '';`).run();
+		} catch (e) {
+			console.warn(`跳过字段：${e.message}`);
+		}
+
+		try {
+			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN ai_code INTEGER NOT NULL DEFAULT 1;`).run();
+		} catch (e) {
+			console.warn(`跳过字段：${e.message}`);
+		}
+
+		try {
+			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN ai_code_filter TEXT NOT NULL DEFAULT '';`).run();
 		} catch (e) {
 			console.warn(`跳过字段：${e.message}`);
 		}
@@ -504,7 +513,7 @@ const dbInit = {
 			`ALTER TABLE setting ADD COLUMN notice_position TEXT NOT NULL DEFAULT 'top-right';`,
 			`ALTER TABLE setting ADD COLUMN notice_width INTEGER NOT NULL DEFAULT 340;`,
 			`ALTER TABLE setting ADD COLUMN notice INTEGER NOT NULL DEFAULT 0;`,
-			`ALTER TABLE setting ADD COLUMN no_recipient INTEGER NOT NULL DEFAULT 1;`,
+			`ALTER TABLE setting ADD COLUMN no_recipient INTEGER NOT NULL DEFAULT 0;`, // [S61] 公开版默认值：无人收件默认开（0=开）
 			`UPDATE role SET avail_domain = '' WHERE role.avail_domain LIKE '@%';`,
 			`CREATE INDEX IF NOT EXISTS idx_email_user_id_account_id ON email(user_id, account_id);`
 		];
@@ -621,19 +630,26 @@ const dbInit = {
 
 		await Promise.all(promises);
 
-		const nameColumn = await c.env.db.prepare(`SELECT * FROM pragma_table_info('email') WHERE name = 'to_email' limit 1`).first();
+		// [B25] 预检到 batch 整段加保护：并发 init 下两个请求可能同时通过预检，
+		// 一个 ALTER 成功后另一个撞 duplicate column。batch 是原子的（失败整批回滚），
+		// catch 住只少一次回填，不让 init 中断（否则 userId/setting 初始化跑不到 → 500 且库空）。
+		try {
+			const nameColumn = await c.env.db.prepare(`SELECT * FROM pragma_table_info('email') WHERE name = 'to_email' limit 1`).first();
 
-		if (nameColumn) {
-			return
+			if (nameColumn) {
+				return
+			}
+
+			const queryList = []
+
+			queryList.push(c.env.db.prepare(`ALTER TABLE email ADD COLUMN to_email TEXT NOT NULL DEFAULT ''`));
+			queryList.push(c.env.db.prepare(`ALTER TABLE email ADD COLUMN to_name TEXT NOT NULL DEFAULT ''`));
+			queryList.push(c.env.db.prepare(`UPDATE email SET to_email = json_extract(recipient, '$[0].address'), to_name = json_extract(recipient, '$[0].name')`));
+
+			await c.env.db.batch(queryList);
+		} catch (e) {
+			console.warn(`跳过 v1_3DB 迁移：${e.message}`);
 		}
-
-		const queryList = []
-
-		queryList.push(c.env.db.prepare(`ALTER TABLE email ADD COLUMN to_email TEXT NOT NULL DEFAULT ''`));
-		queryList.push(c.env.db.prepare(`ALTER TABLE email ADD COLUMN to_name TEXT NOT NULL DEFAULT ''`));
-		queryList.push(c.env.db.prepare(`UPDATE email SET to_email = json_extract(recipient, '$[0].address'), to_name = json_extract(recipient, '$[0].name')`));
-
-		await c.env.db.batch(queryList);
 
 	},
 
@@ -828,7 +844,28 @@ const dbInit = {
 			content TEXT,
 			text TEXT,
 			create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
-			is_del INTEGER DEFAULT 0 NOT NULL
+			is_del INTEGER DEFAULT 0 NOT NULL,
+			-- [B25] 全新库建表即建全 29 列（官方 22 + 自研 7），使后续 ALTER 迁移在空库上全部空跑，
+			-- 根治「预检+裸 batch」在并发 init 下的 duplicate column 500。每列定义与对应 ALTER 逐字一致。
+			type INTEGER NOT NULL DEFAULT 0,
+			status INTEGER NOT NULL DEFAULT 0,
+			resend_email_id TEXT,
+			message TEXT,
+			recipient TEXT NOT NULL DEFAULT '[]',
+			cc TEXT NOT NULL DEFAULT '[]',
+			bcc TEXT NOT NULL DEFAULT '[]',
+			message_id TEXT NOT NULL DEFAULT '',
+			in_reply_to TEXT NOT NULL DEFAULT '',
+			relation TEXT NOT NULL DEFAULT '',
+			to_email TEXT NOT NULL DEFAULT '',
+			to_name TEXT NOT NULL DEFAULT '',
+			sender_email TEXT NOT NULL DEFAULT '',
+			spam INTEGER NOT NULL DEFAULT 0,
+			spam_time TEXT,
+			code TEXT NOT NULL DEFAULT '',
+			unread INTEGER NOT NULL DEFAULT 0,
+			delete_time TEXT,
+			top INTEGER NOT NULL DEFAULT 0
 		  )
 		`).run();
 
@@ -881,7 +918,8 @@ const dbInit = {
 			latest_email_time DATETIME,
 			create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
 			user_id INTEGER NOT NULL,
-			is_del INTEGER DEFAULT 0 NOT NULL
+			is_del INTEGER DEFAULT 0 NOT NULL,
+			name TEXT NOT NULL DEFAULT '' -- [B25] 全新库建表即含 name，initAccountName 在空库上直接早退
 		  )
 		`).run();
 
@@ -903,7 +941,7 @@ const dbInit = {
 			  INSERT INTO setting (
 				register, receive, add_email, many_email, title, auto_refresh, register_verify, add_email_verify
 			  )
-			  SELECT 0, 0, 0, 0, 'Cloud Mail', 0, 1, 1
+			  SELECT 1, 0, 0, 0, 'Cloud Mail', 0, 1, 1 -- [S61] 公开版默认值：register=1 注册默认关（0=开/1=关）
 			  WHERE NOT EXISTS (SELECT 1 FROM setting)
 			`).run();
 		} catch (e) {
@@ -914,50 +952,62 @@ const dbInit = {
 
 	async receiveEmailToRecipient(c) {
 
-		const receiveEmailColumn = await c.env.db.prepare(`SELECT * FROM pragma_table_info('email') WHERE name = 'receive_email' limit 1`).first();
+		// [B25] 整段（含 batch 前的 SELECT）加保护：并发下对方请求已 DROP receive_email 时，
+		// 这里的 SELECT 会抛 no such column，只包 batch 挡不住。batch 原子，失败整批回滚。
+		try {
+			const receiveEmailColumn = await c.env.db.prepare(`SELECT * FROM pragma_table_info('email') WHERE name = 'receive_email' limit 1`).first();
 
-		if (!receiveEmailColumn) {
-			return
+			if (!receiveEmailColumn) {
+				return
+			}
+
+			const queryList = []
+			const {results} = await c.env.db.prepare('SELECT receive_email,email_id FROM email').all();
+			results.forEach(emailRow => {
+				const recipient = {}
+				recipient.address = emailRow.receive_email
+				recipient.name = ''
+				const recipientStr = JSON.stringify([recipient]);
+				const sql = c.env.db.prepare('UPDATE email SET recipient = ? WHERE email_id = ?').bind(recipientStr,emailRow.email_id);
+				queryList.push(sql)
+			})
+
+			queryList.push(c.env.db.prepare("ALTER TABLE email DROP COLUMN receive_email"));
+
+			await c.env.db.batch(queryList);
+		} catch (e) {
+			console.warn(`跳过 receiveEmailToRecipient 迁移：${e.message}`);
 		}
-
-		const queryList = []
-		const {results} = await c.env.db.prepare('SELECT receive_email,email_id FROM email').all();
-		results.forEach(emailRow => {
-			const recipient = {}
-			recipient.address = emailRow.receive_email
-			recipient.name = ''
-			const recipientStr = JSON.stringify([recipient]);
-			const sql = c.env.db.prepare('UPDATE email SET recipient = ? WHERE email_id = ?').bind(recipientStr,emailRow.email_id);
-			queryList.push(sql)
-		})
-
-		queryList.push(c.env.db.prepare("ALTER TABLE email DROP COLUMN receive_email"));
-
-		await c.env.db.batch(queryList);
 	},
 
 
 	async initAccountName(c) {
 
-		const nameColumn = await c.env.db.prepare(`SELECT * FROM pragma_table_info('account') WHERE name = 'name' limit 1`).first();
+		// [B25] 整段（含 batch 前的 SELECT）加保护：并发 init 下两个请求同时预检到无 name，
+		// 一个 ALTER 成功后另一个撞 duplicate column；batch 原子，失败整批回滚不中断 init。
+		try {
+			const nameColumn = await c.env.db.prepare(`SELECT * FROM pragma_table_info('account') WHERE name = 'name' limit 1`).first();
 
-		if (nameColumn) {
-			return
+			if (nameColumn) {
+				return
+			}
+
+			const queryList = []
+
+			queryList.push(c.env.db.prepare(`ALTER TABLE account ADD COLUMN name TEXT NOT NULL DEFAULT ''`));
+
+			const {results} = await c.env.db.prepare(`SELECT account_id, email FROM account`).all();
+
+			results.forEach(accountRow => {
+				const name = emailUtils.getName(accountRow.email);
+				const sql = c.env.db.prepare('UPDATE account SET name = ? WHERE account_id = ?').bind(name,accountRow.account_id);
+				queryList.push(sql)
+			})
+
+			await c.env.db.batch(queryList);
+		} catch (e) {
+			console.warn(`跳过 initAccountName 迁移：${e.message}`);
 		}
-
-		const queryList = []
-
-		queryList.push(c.env.db.prepare(`ALTER TABLE account ADD COLUMN name TEXT NOT NULL DEFAULT ''`));
-
-		const {results} = await c.env.db.prepare(`SELECT account_id, email FROM account`).all();
-
-		results.forEach(accountRow => {
-			const name = emailUtils.getName(accountRow.email);
-			const sql = c.env.db.prepare('UPDATE account SET name = ? WHERE account_id = ?').bind(name,accountRow.account_id);
-			queryList.push(sql)
-		})
-
-		await c.env.db.batch(queryList);
 	},
 
 	// 附件表 email_id 索引：附件计数/列表查询从全表扫描变为索引查找（幂等，独立 try/catch 不影响其它迁移）
