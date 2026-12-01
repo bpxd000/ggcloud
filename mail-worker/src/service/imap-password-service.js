@@ -144,12 +144,17 @@ const imapPasswordService = {
 		if (cntRow && cntRow.c >= MAX_PER_ACCOUNT) {
 			throw new BizError(t('imapPwLimit'));
 		}
+		// [S59] 名称与改名校验保持一致：trim 后必填，避免创建出「空名称」导致列表回退成邮箱、
+		// 同账号多条无法区分（原先这里既不 trim 也不校验，改名字段却是必填）。
+		const nameVal = String(name || '').trim().slice(0, 50);
+		if (!nameVal) throw new BizError(t('imapPwNameRequired'));
+
 		const plain = generatePassword();
 		const hash = await hashPassword(plain);
 		const res = await orm(c).insert(imapPassword).values({
 			userId,
 			accountId: accId,
-			name: String(name || '').slice(0, 50),
+			name: nameVal,
 			hash,
 			status: 0,
 			createTime: now(),

@@ -311,7 +311,7 @@
           </el-select>
         </div>
         <div class="imap-form-row">
-          <span class="imap-form-label">{{$t('imapPwNameLabel')}}</span>
+          <span class="imap-form-label">{{$t('imapPwNameLabel')}}<em class="imap-req">*</em></span>
           <el-input v-model="imapCreateName" maxlength="50" :placeholder="$t('imapPwNamePlaceholder')"/>
         </div>
         <div class="imap-bind-hint">{{ $t('imapPwBindHint', { e: imapCreateAccountEmail }) }}</div>
@@ -745,8 +745,14 @@ function submitImapCreate() {
   if (!imapCreateAccountId.value) {
     return
   }
+  // [S59] 名称必填，与改名保持同一套规则（后端也会拦，这里先挡一次省请求）
+  const name = String(imapCreateName.value || '').trim().slice(0, 50)
+  if (!name) {
+    ElMessage.warning(t('imapPwNameRequired'))
+    return
+  }
   imapCreating.value = true
-  imapPwCreateFn(imapCreateAccountId.value, imapCreateName.value.trim()).then((data) => {
+  imapPwCreateFn(imapCreateAccountId.value, name).then((data) => {
     imapPlainPwd.value = data?.plain || ''
     imapCopied.value = false
     imapPanel.value = 'plain'
@@ -1852,6 +1858,13 @@ function submitPwd() {
     flex-shrink: 0;
     font-size: 13px;
     color: var(--el-text-color-regular);
+  }
+
+  /* [S59] 必填标记：名称与改名同一套规则，创建时不允许留空 */
+  .imap-req {
+    font-style: normal;
+    color: var(--el-color-danger);
+    margin-left: 2px;
   }
 }
 
