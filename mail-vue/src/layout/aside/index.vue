@@ -5,8 +5,11 @@
         <img class="logo" :src="logoUrl" alt="" />
         <div>{{settingStore.settings.title}}</div>
       </div>
-      <!-- 自研定制：写信入口统一放在顶栏 header（蓝色圆形图标 + 「写邮件」文字），
-           此处不再放官方的 compose-bar，避免出现两个写信按钮 -->
+      <!-- [T01] 官方写信入口：宽屏侧栏显示，<768px 由下方 CSS 自动隐藏（顶栏羽毛笔接管） -->
+      <button v-perm="'email:send'" class="compose-bar" type="button" @click="openCompose">
+        <Icon icon="hugeicons:quill-write-01" width="22" height="22" />
+        <span>{{ $t('compose') }}</span>
+      </button>
       <el-menu :collapse="false" text-color="#fff" active-text-color="#fff" style="margin-top: 6px">
         <el-menu-item @click="router.push({name: 'email'})" index="email"
                       :class="activeName === 'email' ? 'choose-item' : ''">
@@ -99,13 +102,20 @@ import {Icon} from "@iconify/vue";
 import {useSettingStore} from "@/store/setting.js";
 import {useEmailStore} from "@/store/email.js";
 import {useUserStore} from "@/store/user.js";
+import {useUiStore} from "@/store/ui.js"; // [T01] 官方写信入口（侧栏 compose-bar）
 
 const settingStore = useSettingStore();
 const emailStore = useEmailStore();
 const userStore = useUserStore();
+const uiStore = useUiStore();
 const route = useRoute();
 const logoUrl = `${import.meta.env.BASE_URL}mail.png`
 const titleUsesDisplayFont = computed(() => !/\p{Script=Han}/u.test(settingStore.settings.title || ''))
+
+// [T01] 官方写信入口：点侧栏按钮打开发信窗口（与顶栏 openSend 同一句，仅入口位置不同）
+function openCompose() {
+  uiStore.writerRef.open()
+}
 
 // 在内容详情页（route.meta.name==='content'）时，按来源文件夹高亮侧边栏；
 // 普通列表页直接用 route.meta.name。
@@ -190,6 +200,35 @@ onUnmounted(() => window.removeEventListener('storage', onStorageChange))
   font-family: "BAHAMASB", Inter, "Helvetica Neue", Helvetica, sans-serif;
   font-size: 22px;
   font-weight: normal;
+}
+
+/* [T01] 官方写信按钮样式（原样取自官方 aside/index.vue，窄屏自动隐藏由顶栏接管） */
+.compose-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: calc(100% - 24px);
+  height: 42px;
+  margin-right: 12px;
+  margin-left: 12px;
+  margin-bottom: 15px;
+  border: 0;
+  border-radius: 8px;
+  background: #1890ff;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover {
+    background: #1064c0;
+  }
+
+  @media (max-width: 767px) {
+    display: none;
+  }
 }
 
 .manage-title {

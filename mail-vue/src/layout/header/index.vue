@@ -1,13 +1,21 @@
 <template>
-  <div class="header" :class="!hasPerm('email:send') ? 'not-send' : ''">
+  <div class="header">
     <div class="header-btn">
       <hanburger @click="changeAside"></hanburger>
       <span class="breadcrumb-item">{{ $t(route.meta.title) }}</span>
     </div>
-    <!-- 自研定制：写信按钮（蓝色圆形图标 + 文字，移动端仅留图标） -->
-    <div v-perm="'email:send'" class="icon-btn" @click="openSend">
-      <span class="writer-icon"><Icon icon="material-symbols:edit-outline-sharp" width="18" height="18"/></span>
-      <span class="icon-label">{{ $t('writeEmail') }}</span>
+    <!-- [T01] 官方写信入口：桌面端由侧栏 compose-bar 承担，这里仅在 <768px 显示（见 .writer-box 的媒体查询） -->
+    <div v-perm="'email:send'" class="writer-box">
+      <el-button
+        class="writer"
+        size="default"
+        :aria-label="$t('compose')"
+        @click="openSend"
+      >
+        <el-icon :size="23">
+          <Icon icon="hugeicons:quill-write-01"/>
+        </el-icon>
+      </el-button>
     </div>
     <email-search
       v-if="showInboxSearch"
@@ -407,14 +415,7 @@ onBeforeUnmount(() => {
   display: grid;
   height: 100%;
   gap: 10px;
-  /* 自研定制：写信按钮在桌面端可见，故网格需 3 列（标题 / 写邮件 / 工具栏靠右）
-     官方 v3.4.0 此值为 auto 1fr，因其写信按钮桌面端 display:none，直接套用会把工具栏挤到第二行 */
-  grid-template-columns: auto auto 1fr;
-  position: relative;
-}
-
-/* 无写信权限时该按钮不渲染，退回 2 列，工具栏仍靠右 */
-.header.not-send {
+  /* [T01] 官方网格值：写信按钮桌面端 display:none，无需为它留列 */
   grid-template-columns: auto 1fr;
   position: relative;
 }
@@ -435,30 +436,32 @@ onBeforeUnmount(() => {
   }
 }
 
-.icon-btn {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  white-space: nowrap;
+/* [T01] 官方写邮件按钮样式（原样取自官方 header/index.vue）：桌面端隐藏，<768px 才显示 */
+.writer-box {
+  display: none;
 
-  .writer-icon {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, #1890ff, #3a80dd);
-    color: #ffffff;
+  @media (max-width: 767px) {
+    cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-  }
+    margin-left: 0;
+    flex-shrink: 0;
 
-  .icon-label {
-    font-size: 14px;
-    font-weight: bold;
-    color: var(--el-text-color-primary);
-    @media (max-width: 767px) {
-      display: none;
+    .writer {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      box-shadow: none;
+      --el-button-bg-color: transparent;
+      --el-button-border-color: transparent;
+      --el-button-hover-bg-color: transparent;
+      --el-button-hover-border-color: transparent;
+      --el-button-active-bg-color: transparent;
+      --el-button-active-border-color: transparent;
+      --el-button-outline-color: transparent;
     }
   }
 }
