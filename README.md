@@ -18,7 +18,7 @@
     </p>
 </p>
 
-> **本仓库是 [maillab/cloud-mail](https://github.com/maillab/cloud-mail) 的定制分支（Fork），基于官方 v3.6.0，采用 MIT 协议。**
+> **本仓库是 [maillab/cloud-mail](https://github.com/maillab/cloud-mail) 的定制分支（Fork），基于官方 最新版本，采用 MIT 协议。**
 > 部署方式与官方一致；本文档只描述与官方版的差异。官方部署细节请参考 [官方文档](https://docs.skymail.ink)。
 > 代码中的 `[Sxx]` / `[Bxx]` / `[Txx]` 是自研变更条目编号，对应下文「与官方版的差异」。
 
