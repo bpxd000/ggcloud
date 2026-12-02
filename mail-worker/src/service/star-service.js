@@ -8,7 +8,6 @@ import { emailListColumns, emailBriefColumns } from '../lib/email-list-columns';
 import { isDel } from '../const/entity-const';
 import attService from "./att-service";
 import { t } from '../i18n/i18n'
-import proxyService from './proxy-service';
 const starService = {
 
 	toIdList(value) {
@@ -91,8 +90,6 @@ const starService = {
 			list.forEach(emailRow => {
 				emailRow.attList = attsList.filter(attsRow => attsRow.emailId === emailRow.emailId);
 			});
-			// 星标完整查询同样走图片代理改写。
-			await proxyService.rewriteList(c, list);
 		} else {
 			list.forEach(emailRow => {
 				emailRow.listText = emailService.toListText(emailRow);

@@ -16,6 +16,7 @@ import { SITE_TZ } from '../utils/date-uitil'; // [S48] TG 展示时间按站点
 import jwtUtils from '../utils/jwt-utils';
 import emailMsgTemplate from '../template/email-msg';
 import emailTextTemplate from '../template/email-text';
+import emailTextBackTemplate from '../template/email-text-back'; // [S63] 纯文本邮件预览：正文转义 + 可点返回链接
 import emailHtmlTemplate from '../template/email-html';
 import verifyUtils from '../utils/verify-utils';
 import domainUtils from "../utils/domain-uitls";
@@ -301,11 +302,12 @@ const telegramService = {
 				console.warn('[telegram-getEmail] 生成网页版 token 失败:', e.message);
 			}
 			// [S41] 官方 v3.6.0：外链图改写成 /proxy?url=，避免暴露打开者 IP（我方参数顺序不变）
-			const proxiedHtml = await proxyService.rewriteHtml(c, emailRow.content || '')
+			// [v3.6.1 合并适配] 官方 rewriteHtml 新增第三参 emailId：不传会直接返回空串（TG 预览白屏）
+			const proxiedHtml = await proxyService.rewriteHtml(c, emailRow.content || '', emailRow.emailId)
 			return emailHtmlTemplate(proxiedHtml, r2Domain, attCount, token, spaUrl, backUrl)
 		} else {
-				const backHtml = backUrl ? `<br><a href="${backUrl}" style="color:#0E70DF;text-decoration:none;">返回邮件列表</a>` : '';
-				return emailTextTemplate((emailRow.text || '') + backHtml)
+				// [S63] 纯文本邮件：正文仍转义防注入，返回链接改用真 HTML 模板追加（原来拼进 text 会被转义成源码）
+				return emailTextBackTemplate(emailRow.text || '', backUrl)
 			}
 
 	},
