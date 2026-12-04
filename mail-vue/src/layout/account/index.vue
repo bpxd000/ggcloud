@@ -14,11 +14,18 @@
           </div>
           <div class="opt">
             <div class="send-email" @click.stop>
-              <Icon @click="setAllReceive(item)" v-if="!item.allReceive" icon="eva:email-fill" width="22" height="22" color="#fccb1a"/>
-              <Icon @click="setAllReceive(item)" v-else icon="flat-color-icons:folder" width="22" height="22" color="#23c4f1" />
+              <!-- [S74] 悬停气泡：该开关只改变邮件列表的账号范围，不影响收发，文案不提「收取」 -->
+              <el-tooltip v-if="!item.allReceive" effect="dark" placement="top" :show-after="300" :content="t('accountReceiveAllTip')">
+                <Icon @click="setAllReceive(item)" icon="eva:email-fill" width="22" height="22" color="#fccb1a"/>
+              </el-tooltip>
+              <el-tooltip v-else effect="dark" placement="top" :show-after="300" :content="t('accountReceiveSelfTip')">
+                <Icon @click="setAllReceive(item)" icon="flat-color-icons:folder" width="22" height="22" color="#23c4f1" />
+              </el-tooltip>
             </div>
             <div class="settings" @click.stop>
-              <Icon icon="fluent-color:clipboard-24" width="22" height="22" color="#23c4f1" @click.stop="copyAccount(item.email)"/>
+              <el-tooltip effect="dark" placement="top" :show-after="300" :content="t('accountCopyEmailTip')">
+                <Icon icon="fluent-color:clipboard-24" width="22" height="22" color="#23c4f1" @click.stop="copyAccount(item.email)"/>
+              </el-tooltip>
               <Icon icon="fluent:settings-24-filled" width="21" height="21" color="#606266"
                     v-if="showNullSetting(item)"/>
               <el-dropdown v-else>

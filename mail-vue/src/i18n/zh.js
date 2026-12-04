@@ -507,6 +507,10 @@ const zh = {
     regSuccessMsg: '注册成功',
     copySuccessMsg: '复制成功',
     copyFailMsg: '复制失败',
+    // [S74] 账号卡片图标悬停气泡：只描述「看到什么」，不提「收取」，避免误以为不点就收不到信
+    accountReceiveAllTip: '显示所有账号的邮件',
+    accountReceiveSelfTip: '只看本账号的邮件',
+    accountCopyEmailTip: '复制邮箱地址',
     clearRegKey: '确认清除所有不可用的注册码？',
     clearSuccess: '清除成功',
     emptyRole: '身份类型不能为空',
@@ -689,7 +693,8 @@ const zh = {
     contactEmail: '邮箱',
     contactCreateTime: '添加时间',
     contactEmpty: '暂无联系人',
-    contactEmptyHint: '点右上角「添加联系人」即可新建',
+    // [S73] 按钮实际在工具栏左上角（批量删除/导入/添加依次排列，搜索框在右），原文案误写右上角
+    contactEmptyHint: '点左上角「添加联系人」即可新建',
     contactDeleteConfirm: '确定删除联系人「{name}」？',
     contactExists: '该邮箱已在联系人中',
     contactInvalidEmail: '邮箱格式不正确',
@@ -702,6 +707,8 @@ const zh = {
     contactImportRecent: '从最近联系人导入',
     contactImportHint: '最近联系人只保存了邮箱，导入后请补充姓名',
     contactImported: '已导入 {added} 个，跳过 {skipped} 个重复地址',
+    // [S73] 点「从最近联系人导入」但本地无收件记录时的提示，原先复用 contactEmpty（暂无联系人），语义不符
+    contactImportNone: '暂无可导入的最近联系人',
     contactActions: '操作',
     contactEditShort: '编辑',
     contactDeleteShort: '删除',

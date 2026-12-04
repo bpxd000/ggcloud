@@ -280,7 +280,9 @@ function onCommand(cmd, row) {
 async function importRecent() {
   const list = writerStore.sendRecipientRecord || []
   if (!list.length) {
-    ElMessage({ message: t('contactEmpty'), type: 'info', plain: true })
+    // [S73] 这里判断的只是「最近联系人记录为空」，与页面是否有联系人无关，
+    // 原来复用 contactEmpty（暂无联系人）会被误解为页面没数据，改用独立文案
+    ElMessage({ message: t('contactImportNone'), type: 'info', plain: true })
     return
   }
   const data = await contactBatchAdd(list)
