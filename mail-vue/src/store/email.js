@@ -26,7 +26,11 @@ export const useEmailStore = defineStore('email', {
             type: 'subject',
             startDate: '',
             endDate: '',
+            // [S67] 仅当前账号（默认 false = 搜索跨全部账号）
+            currentAccountOnly: false,
         },
+        // [S67] 「查看往来」模式：不限收发（不持久化，清空搜索即复位）
+        threadMode: false,
     }),
     persist: {
         pick: ['contentData'],

@@ -50,6 +50,8 @@ const dbInit = {
 		await this.v3_6NooneNotifyDB(c);
 		// [S37] 第三方客户端应用密码表：建表收回 init.js，不再依赖服务内懒建表
 		await this.v3_6ImapPwdDB(c);
+		// [S66] 联系人表：新库由 intDB 建、老库由这里补建并加索引（幂等）
+		await this.v3_6ContactDB(c);
 		// 官方 v3.6.0 原有：首次初始化时按 ADMIN / PASSWORD 创建管理员账号。
 		// 必须在 role 表有默认身份之后执行（v1_1DB 已插入「普通用户」）。
 		await userService.initAdmin(c);
@@ -153,6 +155,30 @@ const dbInit = {
 			await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_imap_pw_user ON imap_password(user_id)`).run();
 		} catch (e) {
 			console.warn(`跳过应用密码索引：${e.message}`);
+		}
+	},
+
+	// [S66] 联系人表：老库升级走这里，新库 intDB 已建表但索引仍在这里补。
+	// 幂等：CREATE TABLE/INDEX IF NOT EXISTS，独立 try/catch，不碰任何现有表（B19/B24 规矩）。
+	async v3_6ContactDB(c) {
+		try {
+			await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS contact (
+				contact_id INTEGER PRIMARY KEY AUTOINCREMENT,
+				user_id INTEGER NOT NULL,
+				name TEXT NOT NULL DEFAULT '',
+				email TEXT NOT NULL,
+				source INTEGER NOT NULL DEFAULT 0,
+				create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+				update_time TEXT
+			)`).run();
+		} catch (e) {
+			console.warn(`跳过联系人表：${e.message}`);
+		}
+		try {
+			await c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS uniq_contact_user_email ON contact(user_id, email)`).run();
+			await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_contact_user_id ON contact(user_id, contact_id)`).run();
+		} catch (e) {
+			console.warn(`跳过联系人索引：${e.message}`);
 		}
 	},
 
@@ -875,6 +901,19 @@ const dbInit = {
 			user_id INTEGER NOT NULL,
 			email_id INTEGER NOT NULL,
 			create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+		  )
+		`).run();
+
+		// [S66] 联系人表：全新库在 intDB 建好，索引统一由 v3_6ContactDB 补
+		await c.env.db.prepare(`
+		  CREATE TABLE IF NOT EXISTS contact (
+			contact_id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL,
+			name TEXT NOT NULL DEFAULT '',
+			email TEXT NOT NULL,
+			source INTEGER NOT NULL DEFAULT 0,
+			create_time DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+			update_time TEXT
 		  )
 		`).run();
 

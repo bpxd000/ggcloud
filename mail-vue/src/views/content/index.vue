@@ -37,9 +37,12 @@
                       </span>
                     </el-tooltip>
                   </span>
+                  <!-- [S66] 收到的邮件：在发件人地址行尾加入联系人；草稿不显示 -->
+                  <add-contact v-if="email.type !== 1 && email.status !== 6"
+                               :emails="[{ email: email.sendEmail || email.senderEmail, name: email.name }]"/>
                 </div>
               </div>
-              <div class="receive"><span class="source">{{$t('recipient')}}</span><span class="receive-email">{{  formateReceive(email.recipient) }}</span></div>
+              <div class="receive"><span class="source">{{$t('recipient')}}</span><span class="receive-email">{{  formateReceive(email.recipient) }}<!-- [S66] 已发送：在收件人地址行尾加入联系人（支持多人勾选） --><add-contact v-if="email.type === 1 && email.status !== 6" :emails="parseRecipients(email.recipient)"/></span></div>
               <div class="receive" v-if="ccText"><span class="source">{{$t('cc')}}</span><span class="receive-email">{{ ccText }}</span></div>
               <div class="date">
                 <div>{{ formatDetailDate(email.createTime) }}</div>
@@ -110,6 +113,7 @@ import {useUiStore} from "@/store/ui.js";
 import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
 import {buildRestoreMessage} from "@/utils/restore-msg.js";
+import addContact from "@/components/add-contact/index.vue"; // [S66] 地址行尾加入联系人
 const { t } = useI18n()
 
 const uiStore = useUiStore();
@@ -320,6 +324,19 @@ function formateReceive(recipient) {
   if (!recipient) return ''
   recipient = JSON.parse(recipient)
   return recipient.map(item => item.address).join(', ')
+}
+
+// [S66] 收件人原始 JSON -> 加入联系人组件所需结构
+function parseRecipients(value) {
+  if (!value) return []
+  try {
+    const list = JSON.parse(value)
+    if (!Array.isArray(list)) return []
+    return list.map(item => ({ email: item.address || item.email || '', name: item.name || '' }))
+      .filter(item => item.email)
+  } catch (e) {
+    return []
+  }
 }
 
 function changeStar() {

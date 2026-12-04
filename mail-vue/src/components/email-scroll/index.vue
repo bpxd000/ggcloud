@@ -78,14 +78,18 @@
                     </div>
                   </div>
                   <div v-else></div>
-                  <span class="name">
-                    <span>
-                      <div class="unread" v-if="isMobile && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
-                      <slot name="name" :email="item"><span v-html="item.nameHtml"></span></slot>
+                  <span class="sender-main">
+                    <span class="name">
+                      <span>
+                        <div class="unread" v-if="isMobile && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
+                        <slot name="name" :email="item"><span v-html="item.nameHtml"></span></slot>
+                      </span>
+                      <span>
+                        <Icon v-if="item.isStar" icon="fluent-color:star-16" width="18" height="18"/>
+                      </span>
                     </span>
-                    <span>
-                      <Icon v-if="item.isStar" icon="fluent-color:star-16" width="18" height="18"/>
-                    </span>
+                    <!-- [S67] 跨账号搜索：来源胶囊另起一行，跟在姓名正下方 -->
+                    <span v-if="props.showAccountTag" class="account-tag" :title="accountTagText(item)">{{ t('accountSourceLabel') }}{{ accountTagText(item) }}</span>
                   </span>
                   <span class="phone-time">{{ item.formatCreateTime }}</span>
                 </div>
@@ -354,6 +358,11 @@ const props = defineProps({
   highlightText: {
     type: String,
     default: ''
+  },
+  // [S67] 跨账号搜索时显示来源账号标签
+  showAccountTag: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -389,6 +398,12 @@ const isMacOS = /Mac/.test(navigator.platform) && navigator.maxTouchPoints <= 1
 let reqLock = false
 let isMobile = ref(innerWidth < 1367)
 let skeletonRows = 0
+
+// [S67] 来源账号：收到的看收件地址、发出的看发件地址
+function accountTagText(item) {
+  if (!item) return ''
+  return item.type === 1 ? (item.sendEmail || '') : (item.toEmail || '')
+}
 const timePaddingRight = ref('');
 const keyCount = ref(0);
 const dropdownRef = ref(null);
@@ -1460,6 +1475,11 @@ function renderHighlight(value) {
       gap: 4px;
     }
 
+    /* [S67] 姓名列有来源胶囊两行后，右侧主题+预览在整行内垂直居中，不再贴顶对齐姓名第一行 */
+    > div:last-child {
+      align-self: center;
+    }
+
     .email-sender {
       color: var(--el-text-color-primary);
       display: grid;
@@ -1741,6 +1761,37 @@ function renderHighlight(value) {
 
 .email-time {
   padding-right: v-bind(timePaddingRight);
+}
+
+/* [S67] 来源账号放在姓名下一行：纵向排列左对齐，容器仍在原 grid 单元格内，已发送/收件箱都不会错位 */
+.sender-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sender-main .name {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.account-tag {
+  align-self: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  display: inline-block;
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--el-fill-color);
+  color: var(--el-text-color-secondary);
 }
 
 /* 回收站倒计时胶囊：字号 11 / 行高 16，margin-right 与 .email-time 的 padding-right 取同一个动态值，

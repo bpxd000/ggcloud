@@ -15,6 +15,8 @@ import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
 import {computed, onBeforeUnmount, onMounted, watch} from "vue";
 import { useRoute } from 'vue-router'
+// [S72] 与路由后置钩子共用同一份账号面板白名单，避免两处不一致（原先 content 只在路由里漏掉）
+import { ACCOUNT_PANEL_PAGES } from '@/router/index.js'
 import { hasPerm } from "@/perm/perm.js"
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
@@ -110,11 +112,12 @@ onBeforeUnmount(() => {
 })
 
 const handleResize = () => {
-  // 自研定制：窗口尺寸变化时按路由决定账号面板展开，白名单需与 router/index.js 的 afterEach 保持一致（官方原为 4 项，已补 spam）
-  if (['content','email','send','deleted','spam'].includes(route.meta.name)) {
+  // 自研定制：窗口尺寸变化时按路由决定账号面板展开，白名单与 router/index.js 共用 ACCOUNT_PANEL_PAGES
+  // [S72] 比较符与路由钩子统一为 > 767（原先这里 >= 767，767 恰好宽时两边结论相反）
+  if (ACCOUNT_PANEL_PAGES.includes(route.meta.name)) {
     if (innerWidth !==  window.innerWidth) {
       innerWidth = window.innerWidth;
-      uiStore.accountShow = window.innerWidth >= 767;
+      uiStore.accountShow = window.innerWidth > 767;
     }
   }
 }

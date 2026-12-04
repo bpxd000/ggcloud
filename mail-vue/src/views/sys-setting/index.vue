@@ -1176,13 +1176,15 @@ import loading from "@/components/loading/index.vue";
 import {getTextWidth} from "@/utils/text.js";
 import {fileToBase64} from "@/utils/file-utils.js"
 import {useI18n} from 'vue-i18n';
+// [S68] 时间显示统一走 utils/day.js 的 localDayjs（UTC 裸串 → 浏览器时区）
+import {localDayjs} from "@/utils/day.js";
 import axios from "axios";
 
 defineOptions({
   name: 'sys-setting'
 })
 
-const currentVersion = 'v3.6.7'
+const currentVersion = 'v3.6.8'
 const hasUpdate = ref(false)
 let getUpdateErrorCount = 1;
 const {t, locale} = useI18n();
@@ -1776,19 +1778,19 @@ function hbDate(v) {
   if (!str) {
     return null
   }
-  // 库里是 UTC 裸串（S48 口径），补 Z 再解析
-  const d = new Date(str.replace(' ', 'T') + (str.length <= 19 ? 'Z' : ''))
-  return Number.isNaN(d.getTime()) ? null : d
+  // [S68] 库里是 UTC 裸串（S48 口径），统一走 localDayjs 解析再转浏览器时区
+  const d = localDayjs(str)
+  return d.isValid() ? d.toDate() : null
 }
 
-// UTC 裸串 → 浏览器本地 MM-DD HH:mm（库内一律 UTC，展示必须转本地）
+// [S68] UTC 裸串 → 浏览器本地 MM-DD HH:mm（库内一律 UTC，展示必须转本地；口径收敛到 utils/day.js）
 function hbLocalTime(v) {
-  const d = hbDate(v)
-  if (!d) {
+  const str = String(v || '').trim()
+  if (!str) {
     return ''
   }
-  const pad = n => String(n).padStart(2, '0')
-  return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())
+  const d = localDayjs(str)
+  return d.isValid() ? d.format('MM-DD HH:mm') : ''
 }
 
 // 三态：on 在线（2 小时内）/ off 离线（有记录但超时）/ never 从未上报

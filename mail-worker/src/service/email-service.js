@@ -49,6 +49,9 @@ const emailService = {
 			searchType,
 			startDate,
 			endDate,
+			// [S67] 跨账号搜索与「查看往来」不限收发
+			allAccounts,
+			allTypes,
 		} = params;
 		const isDeletedList = deleted === 1 || deleted === '1' || type === 'delete';
 		// 自研定制：垃圾邮件列表（只收 type=0 的收件，spam=1）
@@ -60,6 +63,9 @@ const emailService = {
 		accountId = Number(accountId);
 		allReceive = Number(allReceive);
 		full = Number(full);
+		// [S67] 前端显式传参：搜索态跨账号、往来不限收发
+		allAccounts = Number(allAccounts) === 1;
+		allTypes = Number(allTypes) === 1;
 
 		if (!isDeletedList) {
 			type = Number(type);
@@ -99,11 +105,14 @@ const emailService = {
 		}
 
 		// 自研定制：isDeletedList / cursorTop 参与过滤；v3.4.0 官方：text/searchType/startDate/endDate 高级搜索
+		// [S67] allAccounts / allTypes 参与过滤
 		const filters = this.emailListFilters({
 			userId,
 			accountId,
 			type,
 			allReceive,
+			allAccounts,
+			allTypes,
 			emailId,
 			timeSort,
 			isDeletedList,
@@ -119,6 +128,8 @@ const emailService = {
 			accountId,
 			type,
 			allReceive,
+			allAccounts,
+			allTypes,
 			withCursor: false,
 			isDeletedList,
 			isSpamList,
@@ -339,6 +350,9 @@ const emailService = {
 		accountId,
 		type,
 		allReceive,
+		// [S67] 跨账号 / 不限收发
+		allAccounts = false,
+		allTypes = false,
 		emailId,
 		timeSort,
 		withCursor = true,
@@ -358,6 +372,11 @@ const emailService = {
 		];
 		if (isDeletedList) {
 			conditions.push(eq(email.isDel, isDel.DELETE));
+		} else if (allTypes) {
+			// [S67] 「查看往来」：收件 + 已发送都算，排除垃圾邮件与草稿
+			conditions.push(eq(email.isDel, isDel.NORMAL));
+			conditions.push(eq(email.spam, 0));
+			conditions.push(sql`${email.status} <> ${emailConst.status.SAVING}`);
 		} else {
 			conditions.push(eq(email.type, type));
 			conditions.push(eq(email.isDel, isDel.NORMAL));
@@ -369,7 +388,8 @@ const emailService = {
 				conditions.push(eq(email.spam, 0));
 			}
 		}
-		if (!allReceive) {
+		// [S67] 搜索态跨账号：allAccounts 为真时不再按 accountId 限定
+		if (!allReceive && !allAccounts) {
 			conditions.push(eq(email.accountId, accountId));
 		}
 		// 复合游标：置顶优先排序下，翻页需同时按 top 与 emailId 截断
@@ -403,6 +423,15 @@ const emailService = {
 
 			if (searchType === 'senderAddress') {
 				conditions.push(sql`${email.sendEmail} COLLATE NOCASE LIKE ${searchText}`);
+			}
+
+			// [S66] 查看往来：发件人或收件人任一命中即可（contactAddress 双向匹配）
+			// [S67] 已发送邮件的收件人存在 recipient（JSON），to_email 为空，必须一并匹配，否则往来看不到自己发出的
+			if (searchType === 'contactAddress') {
+				conditions.push(or(
+					this.emailAddressCondition(searchText),
+					sql`${email.recipient} COLLATE NOCASE LIKE ${searchText}`,
+				));
 			}
 
 			if (searchType === 'recipientAddress') {

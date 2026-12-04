@@ -12,6 +12,7 @@
                :time-sort="params.timeSort"
                :show-unread="true"
                :highlight-text="emailStore.searchParams.text"
+               :show-account-tag="searching"
                actionLeft="4px"
                @jump="jumpContent"
                @refresh-success="onRefreshSuccess"
@@ -32,7 +33,7 @@ import {useSettingStore} from "@/store/setting.js";
 import emailScroll from "@/components/email-scroll/index.vue"
 import {emailList, emailDelete, emailLatest, emailRead, emailTop, emailSpam} from "@/request/email.js";
 import {starAdd, starCancel} from "@/request/star.js";
-import {defineOptions, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
+import {defineOptions, computed, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
 import {sleep} from "@/utils/time-utils.js";
 import router from "@/router/index.js";
 import {Icon} from "@iconify/vue";
@@ -63,6 +64,12 @@ const scroll = ref({})
 const existIds = new Set();
 let pullTimer = null
 
+// [S67] 搜索态：有关键词或日期范围；跨账号搜索结果要带来源账号标签
+const searching = computed(() => {
+  const p = emailStore.searchParams
+  return Boolean((p.text && p.text.trim()) || p.startDate || p.endDate)
+})
+
 onMounted(() => {
   emailStore.emailScroll = scroll;
   // 收件箱实时：推送或重连后再拉 emailLatest，不按间隔轮询
@@ -88,6 +95,10 @@ watch(() => accountStore.currentAccountId, () => {
 watch(
   () => emailStore.searchParams,
   () => {
+    // [S67] 搜索条件清空后退出「查看往来」模式，恢复正常的收发分别列表
+    if (!emailStore.searchParams.text) {
+      emailStore.threadMode = false
+    }
     scroll.value.refreshList()
   },
   {deep: true}
@@ -198,7 +209,8 @@ function getEmailList(emailId, size) {
   const accountId =  accountStore.currentAccountId;
   const allReceive = accountStore.currentAccount.allReceive;
   return emailStore.fetchList(full =>
-    emailList(accountId, allReceive, emailId, params.timeSort, size, 0, full, emailStore.searchParams)
+    // [S67] 「查看往来」传 allTypes：收件 + 已发送一起列
+    emailList(accountId, allReceive, emailId, params.timeSort, size, 0, full, emailStore.searchParams, {allTypes: emailStore.threadMode})
   ).then(data => {
     data.latestEmail.reqAccountId = accountId;
     data.latestEmail.allReceive = allReceive;

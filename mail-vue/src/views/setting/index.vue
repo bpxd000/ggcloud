@@ -410,6 +410,8 @@ import {useI18n} from "vue-i18n";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import ThemeSelector from "@/components/theme-selector/index.vue";
+// [S68] 时间显示统一走 utils/day.js 的 localDayjs（UTC 裸串 → 浏览器时区）
+import {localDayjs} from "@/utils/day.js";
 
 const { t } = useI18n()
 
@@ -845,15 +847,14 @@ function shortTime(v) {
   if (!v) {
     return ''
   }
-  // [S47] 后端 now() = dayjs().format('YYYY-MM-DD HH:mm:ss')，Worker 运行在 UTC → 裸字符串按 UTC 解析再转浏览器本地时区；
-  // 原先直接 slice(5,16) 把 UTC 当本地显示，比 UTC+8 少 8 小时。
+  // [S47] 后端 now() = dayjs().format('YYYY-MM-DD HH:mm:ss')，Worker 运行在 UTC → 裸字符串必须按 UTC 解析再转浏览器本地时区
+  // [S68] 口径收敛到 utils/day.js 的 localDayjs（原先这里自己补 Z + 手动 pad，与别处三套写法不统一）
   const s = String(v)
-  const d = new Date(s.replace(' ', 'T') + (s.length <= 19 ? 'Z' : ''))
-  if (Number.isNaN(d.getTime())) {
+  const d = localDayjs(s)
+  if (!d.isValid()) {
     return s.slice(5, 16)
   }
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return d.format('MM-DD HH:mm')
 }
 
 // [S37] 行内改名：同一时间只允许一行进入编辑态
@@ -1651,7 +1652,8 @@ function submitPwd() {
   /* [S50] 卡片上的服务器地址：等宽显示域名，长域名/窄屏自动换行 */
   .imap-server-line {
     margin-top: 2px;
-    font-size: 12px;
+    /* [S71] 12px 下小写 i 的点只剩 1px、抗锯齿后消失（imap 看成 lmap），提到 13px */
+    font-size: 13px;
     line-height: 1.7;
     color: var(--el-text-color-secondary);
     word-break: break-word;
@@ -1790,6 +1792,7 @@ function submitPwd() {
 }
 
 .imap-help-key {
+  /* [S71] 左侧是中文标签，保持 13px：提到 14px 会在 132px 列宽里换行（只把右侧值行提到 14px） */
   font-size: 13px;
   line-height: 1.7;
   color: var(--el-text-color-secondary);
@@ -1798,7 +1801,8 @@ function submitPwd() {
 }
 
 .imap-help-val {
-  font-size: 13px;
+  /* [S71] 同上：13px 太小，i 的点不可见 */
+  font-size: 14px;
   line-height: 1.7;
   font-weight: 500;
   color: var(--el-text-color-primary);

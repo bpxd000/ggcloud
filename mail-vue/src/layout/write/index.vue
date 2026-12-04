@@ -29,11 +29,12 @@
                   @visible-change="status => suggestStatusChange('receive', status)"
                   @change="value => suggestChange('receive', value)"
               >
+                <!-- [S66] 联想项：value 仍是邮箱，label 显示「姓名 <邮箱>」 -->
                 <el-option
                     v-for="item in selectRecipientList"
-                    :key="item"
-                    :label="item"
-                    :value="item"
+                    :key="item.email"
+                    :label="item.label"
+                    :value="item.email"
                     style="color: #999896;"
                 />
               </el-select>
@@ -59,11 +60,12 @@
                   @visible-change="status => suggestStatusChange('cc', status)"
                   @change="value => suggestChange('cc', value)"
               >
+                <!-- [S66] 抄送联想同样取 通讯录 ∪ 最近联系人 -->
                 <el-option
                     v-for="item in ccSuggestList"
-                    :key="item"
-                    :label="item"
-                    :value="item"
+                    :key="item.email"
+                    :label="item.label"
+                    :value="item.email"
                     style="color: #999896;"
                 />
               </el-select>
@@ -87,11 +89,12 @@
                   @visible-change="status => suggestStatusChange('bcc', status)"
                   @change="value => suggestChange('bcc', value)"
               >
+                <!-- [S66] 密送联想同样取 通讯录 ∪ 最近联系人 -->
                 <el-option
                     v-for="item in bccSuggestList"
-                    :key="item"
-                    :label="item"
-                    :value="item"
+                    :key="item.email"
+                    :label="item.label"
+                    :value="item.email"
                     style="color: #999896;"
                 />
               </el-select>
@@ -142,6 +145,12 @@
     <el-dialog top="10vh" v-model="showContacts" @closed="clearSelectContact" :title="t('recentContacts')">
       <el-table class="contacts-table" ref="contactsTabRef" row-key="email" :data="contacts" style="height: 445px" @row-click="toggleContactRow">
         <el-table-column type="selection" width="32" />
+        <!-- [S66] 合并通讯录后增加姓名列；本地最近联系人没有姓名，显示 — -->
+        <el-table-column property="name" :label="t('contactName')" min-width="110">
+          <template #default="props">
+            <div class="email-row">{{ props.row.name || '—' }}</div>
+          </template>
+        </el-table-column>
         <el-table-column property="email" :label="t('emailAccount')" >
           <template #default="props">
             <div class="email-row">{{ props.row.email }}</div>
@@ -179,6 +188,7 @@ import {formatDetailDate} from "@/utils/day.js";
 import {useSettingStore} from "@/store/setting.js";
 import {userDraftStore} from "@/store/draft.js";
 import {useWriterStore} from "@/store/writer.js";
+import {useContactStore} from "@/store/contact.js"; // [S66] 通讯录 ∪ 最近联系人
 import db from "@/db/db.js";
 import dayjs from "dayjs";
 import {useI18n} from "vue-i18n";
@@ -194,6 +204,7 @@ defineExpose({
 
 const {t} = useI18n()
 const writerStore = useWriterStore();
+const contactStore = useContactStore(); // [S66]
 const draftStore = userDraftStore()
 const settingStore = useSettingStore()
 const emailStore = useEmailStore();
@@ -246,7 +257,24 @@ const suggestListMap = { receive: selectRecipientList, cc: ccSuggestList, bcc: b
 const suggestSelectMap = { receive: mySelect, cc: ccSelectRef, bcc: bccSelectRef }
 const suggestFieldMap = { receive: 'receiveEmail', cc: 'ccEmail', bcc: 'bccEmail' }
 
-const contacts = computed(() => writerStore.sendRecipientRecord.map(item => ({email: item})))
+// [S66] 弹窗数据源：通讯录 ∪ 本地最近联系人，按邮箱去重；本地记录只有邮箱没有姓名
+const contacts = computed(() => {
+  const map = new Map()
+  for (const item of contactStore.list || []) {
+    map.set(item.email, {email: item.email, name: item.name || ''})
+  }
+  for (const email of writerStore.sendRecipientRecord || []) {
+    if (!map.has(email)) map.set(email, {email, name: ''})
+  }
+  return [...map.values()]
+})
+
+// [S66] 联想数据源同上，label 用于显示「姓名 <邮箱>」，value 仍是纯邮箱
+const contactSuggestSource = computed(() => contacts.value.map(item => ({
+  email: item.email,
+  name: item.name,
+  label: item.name ? `${item.name} <${item.email}>` : item.email
+})))
 const togetherSendLabel = computed(() => {
   if (form.sendType === 'reply') return t('reply')
   if (form.sendType === 'forward') return t('forward')
@@ -282,13 +310,17 @@ function targetAddressKey() {
   return 'receiveEmail'
 }
 
-function openContacts(target = 'receive') {
+async function openContacts(target = 'receive') {
   contactTarget.value = target
+  // [S66] 弹窗展示前先拉通讯录，保证合并列表已就绪
+  await contactStore.fetchList()
   showContacts.value = true
   nextTick(() => {
     form[targetAddressKey()].forEach(item => {
-      if (writerStore.sendRecipientRecord.includes(item)) {
-        contactsTabRef.value.toggleRowSelection({email: item});
+      // [S66] contacts 是合并后的新对象，必须取同一引用才能勾上（原来传 {email} 会失效）
+      const row = contacts.value.find(c => c.email === item)
+      if (row) {
+        contactsTabRef.value.toggleRowSelection(row);
       }
     })
   })
@@ -347,7 +379,12 @@ function suggestChange(target, value) {
 
 function updateSuggest(target, value) {
   const field = suggestFieldMap[target]
-  const list = writerStore.sendRecipientRecord.filter(item => value && !form[field].includes(item) && item.startsWith(value)).slice(0, 10)
+  const kw = String(value || '').trim().toLowerCase()
+  // [S66] 联想改为 通讯录 ∪ 最近联系人；邮箱前缀或姓名前缀都能命中
+  const list = !kw ? [] : contactSuggestSource.value
+    .filter(item => !form[field].includes(item.email))
+    .filter(item => item.email.toLowerCase().startsWith(kw) || (item.name || '').toLowerCase().startsWith(kw))
+    .slice(0, 10)
   suggestListMap[target].value = list
 
   if (!suggestOpen[target] && list.length > 0) {
@@ -724,6 +761,8 @@ const handleKeyDown = (event) => {
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeyDown);
+  // [S66] 写信页首次打开时拉一次通讯录，收件人联想即可用
+  contactStore.fetchList();
 });
 
 onUnmounted(() => {

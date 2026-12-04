@@ -146,6 +146,7 @@ import {useAccountStore} from "@/store/account.js";
 import {useEmailStore} from "@/store/email.js";
 import {useSendStore} from "@/store/send.js";
 import {useUserStore} from "@/store/user.js";
+import {useUiStore} from "@/store/ui.js"; // [S67] 跨账号搜索时账号面板不高亮
 import {hasPerm} from "@/perm/perm.js"
 import {useI18n} from "vue-i18n";
 import {AccountAllReceiveEnum} from "@/enums/account-enum.js";
@@ -156,6 +157,7 @@ const accountStore = useAccountStore();
 const settingStore = useSettingStore();
 const emailStore = useEmailStore();
 const sendStore = useSendStore();
+const uiStore = useUiStore();
 const showAdd = ref(false)
 const addLoading = ref(false);
 const domainList = computed(() => settingStore.domainList)
@@ -287,6 +289,8 @@ function showNullSetting(item) {
 }
 
 function itemBg(accountId) {
+  // [S67] 跨账号搜索结果不属于某一个账号，此时不点亮任何账号，避免误解
+  if (uiStore.searching) return ''
   return accountStore.currentAccountId === accountId ? 'item-choose' : ''
 }
 

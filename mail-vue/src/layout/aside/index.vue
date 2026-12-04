@@ -31,6 +31,12 @@
           <Icon icon="fluent:delete-20-regular" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('deletedBox')}}</span>
         </el-menu-item>
+        <!-- [S66] 联系人：回收站下面、星标邮件上面，所有登录用户可见 -->
+        <el-menu-item @click="router.push({name: 'contact'})" index="contact"
+                      :class="activeName === 'contact' ? 'choose-item' : ''">
+          <Icon icon="mynaui:users" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('contact')}}</span>
+        </el-menu-item>
         <el-menu-item @click="router.push({name: 'star'})" index="star"
                       :class="activeName === 'star' ? 'choose-item' : ''">
           <Icon icon="solar:star-line-duotone" width="20" height="20" />

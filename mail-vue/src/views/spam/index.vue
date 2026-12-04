@@ -20,6 +20,7 @@
                    :email-read="emailRead"
                    :show-unread="true"
                    :time-sort="params.timeSort"
+                   :show-account-tag="searching"
                    @jump="jumpContent"
                    actionLeft="6px"
       >
@@ -46,6 +47,7 @@ import {
   emailTop
 } from "@/request/email.js";
 import {useEmailStore} from "@/store/email.js";
+import {useSpamSearchStore} from "@/store/folder-search.js"; // [S64]
 import {useAccountStore} from "@/store/account.js";
 import {useSettingStore} from "@/store/setting.js";
 import {defineOptions, computed, onMounted, reactive, ref, watch} from "vue";
@@ -59,8 +61,15 @@ defineOptions({
 const {t} = useI18n()
 const scroll = ref({})
 const emailStore = useEmailStore();
+const spamSearchStore = useSpamSearchStore(); // [S64]
 const accountStore = useAccountStore();
 const settingStore = useSettingStore();
+
+// [S67] 搜索态：跨账号结果需要来源账号标签
+const searching = computed(() => {
+  const p = spamSearchStore.searchParams
+  return Boolean((p.text && p.text.trim()) || p.startDate || p.endDate)
+})
 
 // [S39] 列表排序状态：0=最新在前（默认），1=最旧在前
 const params = reactive({
@@ -99,8 +108,8 @@ function getEmailList(emailId, size) {
   const matched = accountStore.currentAccount && accountStore.currentAccount.accountId === accountId;
   const allReceive = matched ? accountStore.currentAccount.allReceive : undefined;
   return emailStore.fetchList(full =>
-    // [S39] 透传 timeSort（原来写死 0）
-    emailSpamList(accountId, allReceive, emailId, size, full, params.timeSort)
+    // [S39] 透传 timeSort（原来写死 0）；[S64] 透传顶栏搜索参数
+    emailSpamList(accountId, allReceive, emailId, size, full, params.timeSort, spamSearchStore.searchParams)
   )
 }
 
@@ -125,6 +134,11 @@ function handleClearAll() {
 onMounted(() => {
   emailStore.spamScroll = scroll
 })
+
+// [S64] 顶栏搜索/重置后立即重拉列表
+watch(() => spamSearchStore.searchParams, () => {
+  scroll.value.refreshList();
+}, {deep: true})
 
 watch(() => accountStore.currentAccountId, () => {
   scroll.value.refreshList();

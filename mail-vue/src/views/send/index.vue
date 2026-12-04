@@ -11,6 +11,7 @@
                :star-cancel="starCancel"
                :time-sort="params.timeSort"
                :highlight-text="sendStore.searchParams.text"
+               :show-account-tag="searching"
                @jump="jumpContent"
                :type="'send'"
   >
@@ -29,7 +30,7 @@ import {useSendStore} from "@/store/send.js";
 import emailScroll from "@/components/email-scroll/index.vue"
 import {emailList, emailDelete, emailTop} from "@/request/email.js";
 import {starAdd, starCancel} from "@/request/star.js";
-import {defineOptions, onMounted, reactive, ref, watch} from "vue";
+import {defineOptions, computed, onMounted, reactive, ref, watch} from "vue";
 import {Icon} from "@iconify/vue";
 import router from "@/router/index.js";
 
@@ -40,6 +41,12 @@ defineOptions({
 const emailStore = useEmailStore();
 const sendStore = useSendStore();
 const accountStore = useAccountStore();
+
+// [S67] 搜索态：跨账号结果需要来源账号标签
+const searching = computed(() => {
+  const p = sendStore.searchParams
+  return Boolean((p.text && p.text.trim()) || p.startDate || p.endDate)
+})
 const sendScroll = ref({})
 
 // 自研定制：已发送时间排序（最新/最旧在前）

@@ -17,7 +17,9 @@ export const useUiStore = defineStore('ui', {
             email: 0,
             send: 0,
             sysEmail: 0
-        }
+        },
+        // [S67] 跨账号搜索进行中：左侧账号面板不高亮（勾「仅当前账号」时为 false）
+        searching: false
     }),
     actions: {
         showNotice() {

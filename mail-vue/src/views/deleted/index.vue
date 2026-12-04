@@ -6,6 +6,7 @@
                :email-restore="emailRestore"
                :email-top="emailTop"
                :time-sort="params.timeSort"
+               :show-account-tag="searching"
                @jump="jumpContent"
                actionLeft="6px"
   >
@@ -22,8 +23,9 @@ import TimeSort from "@/components/time-sort/index.vue";
 import emailScroll from "@/components/email-scroll/index.vue"
 import {emailDeletedList, emailDetail, emailForceDelete, emailRestore, emailTop} from "@/request/email.js";
 import {useEmailStore} from "@/store/email.js";
+import {useDeletedSearchStore} from "@/store/folder-search.js"; // [S64]
 import {useAccountStore} from "@/store/account.js";
-import {defineOptions, onMounted, reactive, ref, watch} from "vue";
+import {defineOptions, computed, onMounted, reactive, ref, watch} from "vue";
 import router from "@/router/index.js";
 import { useRoute } from 'vue-router';
 import {Icon} from "@iconify/vue";
@@ -34,7 +36,14 @@ defineOptions({
 
 const scroll = ref({})
 const emailStore = useEmailStore();
+const deletedSearchStore = useDeletedSearchStore(); // [S64]
 const accountStore = useAccountStore();
+
+// [S67] 搜索态：跨账号结果需要来源账号标签
+const searching = computed(() => {
+  const p = deletedSearchStore.searchParams
+  return Boolean((p.text && p.text.trim()) || p.startDate || p.endDate)
+})
 const route = useRoute();
 
 // [S39] 列表排序状态：0=最新在前（默认），1=最旧在前
@@ -75,8 +84,8 @@ function getEmailList(emailId, size) {
   const matched = accountStore.currentAccount && accountStore.currentAccount.accountId === accountId;
   const allReceive = matched ? accountStore.currentAccount.allReceive : undefined;
   return emailStore.fetchList(full =>
-    // [S39] 透传 timeSort
-    emailDeletedList(accountId, allReceive, emailId, size, full, params.timeSort)
+    // [S39] 透传 timeSort；[S64] 透传顶栏搜索参数
+    emailDeletedList(accountId, allReceive, emailId, size, full, params.timeSort, deletedSearchStore.searchParams)
   )
 }
 
@@ -110,6 +119,11 @@ onMounted(() => {
     tryJump()
   }
 })
+
+// [S64] 顶栏搜索/重置后立即重拉列表
+watch(() => deletedSearchStore.searchParams, () => {
+  scroll.value.refreshList();
+}, {deep: true})
 
 watch(() => accountStore.currentAccountId, () => {
   scroll.value.refreshList();

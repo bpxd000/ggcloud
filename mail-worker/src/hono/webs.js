@@ -23,4 +23,5 @@ import '../api/oauth-api'
 import '../api/spam-rule-api'
 import '../api/notify-api'
 import '../api/imap-api' // [S37] 第三方客户端 IMAP 接口（/imap/*）
+import '../api/contact-api' // [S66] 联系人接口（/contact/*）
 export default app;

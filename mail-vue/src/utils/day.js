@@ -7,10 +7,19 @@ const settingStore = useSettingStore();
 dayjs.extend(utc)
 dayjs.extend(timezone)
 dayjs.locale(settingStore.lang === 'en' ? 'en' : 'zh-cn')
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+// [S68] 全站时间显示唯一入口：库内一律 UTC 裸串，显示一律转浏览器本地时区。
+// 每次调用实时读取设备时区（改了系统时区刷新即准），不再各处手写「补 Z + new Date + 手动 pad」。
+export function browserTz() {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+export function localDayjs(time) {
+    return dayjs.utc(time).tz(browserTz());
+}
 
 export function fromNow(date) {
-    const d = dayjs.utc(date).tz(timeZone);
+    const d = localDayjs(date);
     const now = dayjs();
     const diffSeconds = now.diff(d, 'second');
     const diffMinutes = now.diff(d, 'minute');
@@ -66,7 +75,7 @@ export function updateNow(date) {
 }
 
 export function formatDetailDate(time) {
-    const d = dayjs.utc(time).tz(timeZone);
+    const d = localDayjs(time);
     const now = dayjs();
 
     const isSameYear = now.year() === d.year();
@@ -81,7 +90,8 @@ export function formatDetailDate(time) {
 }
 
 export function tzDayjs(time) {
-    return dayjs.utc(time).tz(timeZone)
+    // [S68] 统一走 localDayjs（浏览器时区），保留旧名供既有调用点使用
+    return localDayjs(time)
 }
 
 export function toUtc(time) {

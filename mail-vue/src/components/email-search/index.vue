@@ -65,8 +65,14 @@
             </div>
           </div>
           <div class="search-actions">
-            <el-button @click="handleReset">{{ t('reset') }}</el-button>
-            <el-button type="primary" @click="handleSearch">{{ t('search') }}</el-button>
+            <!-- [S67] 默认不勾选 = 跨全部账号搜索；勾选后只搜当前账号 -->
+            <el-checkbox v-model="currentAccountOnly" class="search-scope">
+              {{ t('searchCurrentAccountOnly') }}
+            </el-checkbox>
+            <div class="search-actions-buttons">
+              <el-button @click="handleReset">{{ t('reset') }}</el-button>
+              <el-button type="primary" @click="handleSearch">{{ t('search') }}</el-button>
+            </div>
           </div>
         </el-card>
       </div>
@@ -98,6 +104,8 @@ const searchText = ref('')
 const searchType = ref('subject')
 const startDate = ref('')
 const endDate = ref('')
+// [S67] 仅当前账号：默认不勾选（跨全部账号搜索）
+const currentAccountOnly = ref(false)
 const visible = ref(false)
 const selectedSearchOption = computed(() =>
   props.searchOptions.find(option => option.type === searchType.value)
@@ -112,6 +120,8 @@ const savedSearchSummary = computed(() => {
     sender: 'searchSummarySender',
     senderAddress: 'searchSummarySenderAddress',
     recipientAddress: 'searchSummaryRecipientAddress',
+    // [S66] 联系人页「查看往来」用双向地址匹配，顶栏摘要要显示「往来」
+    contactAddress: 'searchSummaryContactAddress',
   }
 
   if (text) {
@@ -124,6 +134,10 @@ const savedSearchSummary = computed(() => {
   } else if (params.endDate) {
     parts.push(`${t('searchSummaryBefore')}:${formatSummaryDate(params.endDate)}`)
   }
+  // [S67] 勾了「仅当前账号」时在摘要里标出来，避免忘了自己限定了范围
+  if (parts.length && params.currentAccountOnly) {
+    parts.push(t('searchCurrentAccountTag'))
+  }
   return parts.join('\u00a0\u00a0')
 })
 const searchPlaceholder = computed(() =>
@@ -133,7 +147,8 @@ const searchPlaceholder = computed(() =>
 watch(
   () => props.searchOptions,
   options => {
-    if (!options.some(option => option.type === searchType.value)) {
+    // [S66] contactAddress 是「查看往来」的专用类型，不在下拉选项里，不能被重置成主题
+    if (!options.some(option => option.type === searchType.value) && searchType.value !== 'contactAddress') {
       searchType.value = options[0]?.type || 'subject'
     }
   },
@@ -181,11 +196,14 @@ function closeSearch() {
 function restoreSavedSearch() {
   const params = props.store.searchParams
   searchText.value = params.text || ''
-  searchType.value = props.searchOptions.some(option => option.type === params.type)
+  // [S66] 保留外部设定的 contactAddress，不被下拉首项覆盖
+  searchType.value = (props.searchOptions.some(option => option.type === params.type) || params.type === 'contactAddress')
     ? params.type
     : props.searchOptions[0]?.type || 'subject'
   startDate.value = toLocalSearchDate(params.startDate)
   endDate.value = toLocalSearchDate(params.endDate)
+  // [S67] 勾选状态跟随已保存的搜索条件
+  currentAccountOnly.value = Boolean(params.currentAccountOnly)
 }
 
 function toLocalSearchDate(dateValue) {
@@ -249,6 +267,8 @@ function handleSearch() {
     type: searchType.value,
     startDate: formatSearchDate(startDate.value),
     endDate: formatSearchDate(endDate.value, true),
+    // [S67] 仅当前账号
+    currentAccountOnly: currentAccountOnly.value,
   })
   emit('search', searchText.value.trim(), searchType.value)
   closeSearch()
@@ -259,11 +279,14 @@ function handleReset() {
   searchType.value = 'subject'
   startDate.value = ''
   endDate.value = ''
+  // [S67] 重置回到默认：跨全部账号
+  currentAccountOnly.value = false
   props.store.setSearchParams({
     text: '',
     type: 'subject',
     startDate: '',
     endDate: '',
+    currentAccountOnly: false,
   })
   emit('reset')
   closeSearch()
@@ -423,10 +446,30 @@ onBeforeUnmount(() => {
 
 .search-actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding-top: 25px;
   padding-bottom: 15px;
+  padding-left: 15px;
   padding-right: 15px;
+}
+
+/* [S67] 仅当前账号：不抢眼的小号次要色，默认不勾选 */
+.search-scope {
+  flex: none;
+}
+
+.search-scope :deep(.el-checkbox__label) {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.search-actions-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
 }
 
 .search-content {
