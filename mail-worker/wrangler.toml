@@ -62,3 +62,5 @@ ai_model = "@cf/daily-co/phonellm-mini-alpha-2"
 
 [build]
 command = "pnpm --prefix ../mail-vue install && pnpm --prefix ../mail-vue run build"
+
+# ggcloud deploy 2026-12-05
